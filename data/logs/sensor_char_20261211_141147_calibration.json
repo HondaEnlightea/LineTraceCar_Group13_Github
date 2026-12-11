@@ -1,0 +1,113 @@
+{
+  "metadata": {
+    "created_at": "2026-12-11T14:12:22",
+    "black_mode": "all",
+    "samples_per_condition": 50,
+    "interval_s": 0.05,
+    "aborted": false,
+    "normalization_formula": "(value - black_mean) / (white_mean - black_mean)"
+  },
+  "channels": {
+    "0": {
+      "channel": 0,
+      "position_label": "ch0(左外)",
+      "white_mean": 0.8931314118221788,
+      "white_std": 0.0005181299795735453,
+      "white_min": 0.8925256472887151,
+      "white_max": 0.8944797264289204,
+      "black_mean": 0.0475232046897899,
+      "black_std": 0.00034246197631054783,
+      "black_min": 0.047386419149975545,
+      "black_max": 0.04836345872007808,
+      "contrast_w_minus_b": 0.8456082071323889,
+      "abs_contrast": 0.8456082071323889,
+      "midpoint": 0.47032730825598434,
+      "snr": 1632.038755658145,
+      "ambient_mean": 0.018270639960918426,
+      "ambient_std": 0.0008827629730388776
+    },
+    "1": {
+      "channel": 1,
+      "position_label": "ch1(左内)",
+      "white_mean": 0.8687640449438202,
+      "white_std": 0.0005734563077444083,
+      "white_min": 0.8680996580361504,
+      "white_max": 0.8700537371763557,
+      "black_mean": 0.04340009770395699,
+      "black_std": 0.0002677552668469508,
+      "black_min": 0.042501221299462655,
+      "black_max": 0.04347826086956519,
+      "contrast_w_minus_b": 0.8253639472398632,
+      "abs_contrast": 0.8253639472398632,
+      "midpoint": 0.4560820713238886,
+      "snr": 1439.2795686323345,
+      "ambient_mean": 0.01545676599902297,
+      "ambient_std": 0.0004603928397646648
+    },
+    "2": {
+      "channel": 2,
+      "position_label": "ch2(右内)",
+      "white_mean": 0.912125061064973,
+      "white_std": 0.0005724362245630907,
+      "white_min": 0.9110893991206643,
+      "white_max": 0.9130434782608696,
+      "black_mean": 0.04547142159257458,
+      "black_std": 0.0002763485222028363,
+      "black_min": 0.04543234000977048,
+      "black_max": 0.047386419149975545,
+      "contrast_w_minus_b": 0.8666536394723985,
+      "abs_contrast": 0.8666536394723985,
+      "midpoint": 0.4787982413287738,
+      "snr": 1513.974137702183,
+      "ambient_mean": 0.018485588666341046,
+      "ambient_std": 0.0004871220145610763
+    },
+    "3": {
+      "channel": 3,
+      "position_label": "ch3(右外)",
+      "white_mean": 0.6650512945774304,
+      "white_std": 0.00047085289394743643,
+      "white_min": 0.6638983878847093,
+      "white_max": 0.6658524670249144,
+      "black_mean": 0.028900830483634517,
+      "black_std": 0.0002677552668470116,
+      "black_min": 0.028822667318026296,
+      "black_max": 0.02979970688812905,
+      "contrast_w_minus_b": 0.6361504640937958,
+      "abs_contrast": 0.6361504640937958,
+      "midpoint": 0.3469760625305325,
+      "snr": 1351.0599005998938,
+      "ambient_mean": 0.01840742550073281,
+      "ambient_std": 0.0007009493770390155
+    }
+  },
+  "symmetry": {
+    "outer_pair": {
+      "pair": "outer(ch0-ch3)",
+      "left_channel": 0,
+      "right_channel": 3,
+      "white_diff_r_minus_l": -0.22808011724474841,
+      "black_diff_r_minus_l": -0.01862237420615538,
+      "contrast_diff_r_minus_l": -0.2094577430385931,
+      "contrast_ratio_r_over_l": 0.7522993021213662,
+      "relative_contrast_diff": 0.24770069787863386
+    },
+    "inner_pair": {
+      "pair": "inner(ch1-ch2)",
+      "left_channel": 1,
+      "right_channel": 2,
+      "white_diff_r_minus_l": 0.04336101612115284,
+      "black_diff_r_minus_l": 0.002071323888617589,
+      "contrast_diff_r_minus_l": 0.04128969223253531,
+      "contrast_ratio_r_over_l": 1.0500260428997583,
+      "relative_contrast_diff": 0.04764266871096469
+    },
+    "left_pair_mean_contrast": 0.8354860771861261,
+    "right_pair_mean_contrast": 0.7514020517830972,
+    "left_right_mean_contrast_diff": -0.08408402540302895
+  },
+  "warnings": [
+    "左右非対称 (outer(ch0-ch3)): コントラスト相対差が 24.8% あります (L=0.846, R=0.636)"
+  ],
+  "motor_noise": null
+}

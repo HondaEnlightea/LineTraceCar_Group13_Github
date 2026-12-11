@@ -1,0 +1,98 @@
+{
+  "metadata": {
+    "created_at": "2026-12-11T15:00:21",
+    "schema_version": 1,
+    "sources": {
+      "sensor": "data\\logs\\sensor_char_20261211_141147_calibration.json",
+      "motor": "data\\logs\\motor_char_20261211_141742_calibration.json"
+    }
+  },
+  "sensor": {
+    "enabled": true,
+    "bounds_mode": "mean",
+    "clamp": true,
+    "normalization_formula": "(raw - black) / (white - black)  [0=black, 1=white]",
+    "channels": [
+      {
+        "channel": 0,
+        "position_label": "ch0(左外)",
+        "white": 0.8931314118221788,
+        "black": 0.0475232046897899,
+        "white_mean": 0.8931314118221788,
+        "black_mean": 0.0475232046897899,
+        "white_min": 0.8925256472887151,
+        "white_max": 0.8944797264289204,
+        "black_min": 0.047386419149975545,
+        "black_max": 0.04836345872007808,
+        "midpoint": 0.47032730825598434,
+        "contrast": 0.8456082071323889,
+        "ambient_mean": 0.018270639960918426
+      },
+      {
+        "channel": 1,
+        "position_label": "ch1(左内)",
+        "white": 0.8687640449438202,
+        "black": 0.04340009770395699,
+        "white_mean": 0.8687640449438202,
+        "black_mean": 0.04340009770395699,
+        "white_min": 0.8680996580361504,
+        "white_max": 0.8700537371763557,
+        "black_min": 0.042501221299462655,
+        "black_max": 0.04347826086956519,
+        "midpoint": 0.4560820713238886,
+        "contrast": 0.8253639472398632,
+        "ambient_mean": 0.01545676599902297
+      },
+      {
+        "channel": 2,
+        "position_label": "ch2(右内)",
+        "white": 0.912125061064973,
+        "black": 0.04547142159257458,
+        "white_mean": 0.912125061064973,
+        "black_mean": 0.04547142159257458,
+        "white_min": 0.9110893991206643,
+        "white_max": 0.9130434782608696,
+        "black_min": 0.04543234000977048,
+        "black_max": 0.047386419149975545,
+        "midpoint": 0.4787982413287738,
+        "contrast": 0.8666536394723985,
+        "ambient_mean": 0.018485588666341046
+      },
+      {
+        "channel": 3,
+        "position_label": "ch3(右外)",
+        "white": 0.6650512945774304,
+        "black": 0.028900830483634517,
+        "white_mean": 0.6650512945774304,
+        "black_mean": 0.028900830483634517,
+        "white_min": 0.6638983878847093,
+        "white_max": 0.6658524670249144,
+        "black_min": 0.028822667318026296,
+        "black_max": 0.02979970688812905,
+        "midpoint": 0.3469760625305325,
+        "contrast": 0.6361504640937958,
+        "ambient_mean": 0.01840742550073281
+      }
+    ]
+  },
+  "motor": {
+    "pwm_scale_left": 0.9363801052630646,
+    "pwm_scale_right": 1.0,
+    "deadband_left": 0.0,
+    "deadband_right": 0.0,
+    "startup_boost_left": 0.0,
+    "startup_boost_right": 0.0,
+    "startup_boost_duration_s": 0.0,
+    "metrics": {
+      "reference_pwm": 1.0,
+      "steady_rpm_left": 232.48139045484606,
+      "steady_rpm_right": 217.69094886581237,
+      "dead_time_left_s": 0.053274138999957664,
+      "dead_time_right_s": 0.05459064099996643,
+      "t63_left_s": 0.1110878340691291,
+      "t63_right_s": 0.10664305725955121,
+      "t90_left_s": 0.19538016413374257,
+      "t90_right_s": 0.2152952871379057
+    }
+  }
+}

@@ -1,0 +1,17 @@
+2026-12-11 15:55:55,956 INFO Run initialized; CSV: /home/group13/EicDesignLab/dev13/pi/run_logs/run_20261211_155555.csv
+2026-12-11 15:55:55,958 INFO Program started
+2026-12-11 15:55:55,958 INFO Control mode: pid
+2026-12-11 15:55:55,959 INFO Motor pins: left=(27, 26), right=(5, 6)
+2026-12-11 15:55:55,959 INFO Speed scale: 1.000
+2026-12-11 15:55:55,960 INFO === 車体キャリブレーション係数 ===
+2026-12-11 15:55:55,960 INFO センサ正規化: 無効（生値パススルー）
+2026-12-11 15:55:55,960 INFO モータ補正: scale=(L:1.0000, R:1.0000), deadband=(L:0.000, R:0.000), startup_boost=(L:0.000, R:0.000, dur=0.000s)
+2026-12-11 15:55:56,010 INFO Sensors initialized: [0.8446507083536883, 0.042501221299462655, 0.04347826086956519, 0.6394723986321447]
+2026-12-11 15:55:56,018 INFO Encoders initialized: left=BCM22, right=BCM17
+2026-12-11 15:55:56,019 INFO PID params: kp=0.160 ki=0.000 kd=0.012 base=0.58 min=0.33 hz=50.0 speed_fb=False lift_stop=True
+2026-12-11 15:55:56,019 INFO Waiting start delay: 5.00 s
+2026-12-11 15:56:01,021 INFO Sensor initialization complete; recording started
+2026-12-11 15:56:01,022 INFO Driving started (duration=unlimited)
+2026-12-11 15:56:56,253 WARNING Safety stop triggered: lift_off (LIFT_STOP)
+2026-12-11 15:56:56,254 INFO Motors stopped
+2026-12-11 15:56:56,264 INFO Run logging stopped

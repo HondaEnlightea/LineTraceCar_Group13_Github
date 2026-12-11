@@ -1,0 +1,4 @@
+step_index,motor_command,condition,settle_s,measure_s,edges_left,edges_right,rpm_left_count,rpm_right_count,rpm_left_mean,rpm_left_std,rpm_right_mean,rpm_right_std,rpm_diff_r_minus_l,rpm_ratio_r_over_l,pwm_scale_left,pwm_scale_right,dead_time_left_s,dead_time_right_s,dead_time_diff_r_minus_l_s,t63_left_s,t63_right_s,t63_diff_r_minus_l_s,t90_left_s,t90_right_s,t90_diff_r_minus_l_s
+1,1.00,noload,1.500,3.000,368,348,229.99,217.49,229.71,15.97,218.37,20.72,-12.50,0.9457,0.9457,1.0000,0.060,0.076,+0.016,0.105,0.097,-0.008,0.197,0.243,+0.046
+2,1.00,noload,1.500,3.000,373,350,233.10,218.73,233.54,12.10,219.66,15.57,-14.37,0.9383,0.9383,1.0000,0.044,0.042,-0.003,0.117,0.114,-0.003,0.197,0.215,+0.018
+3,1.00,noload,1.500,3.000,375,347,234.35,216.85,234.79,9.88,219.17,18.81,-17.50,0.9253,0.9253,1.0000,0.055,0.046,-0.009,0.112,0.109,-0.003,0.192,0.188,-0.004

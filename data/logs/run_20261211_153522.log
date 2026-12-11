@@ -1,0 +1,22 @@
+2026-12-11 15:35:22,138 INFO Run initialized; CSV: /home/group13/EicDesignLab/dev13/pi/run_logs/run_20261211_153522.csv
+2026-12-11 15:35:22,139 INFO Program started
+2026-12-11 15:35:22,139 INFO Control mode: pid
+2026-12-11 15:35:22,140 INFO Motor pins: left=(27, 26), right=(5, 6)
+2026-12-11 15:35:22,140 INFO Speed scale: 1.000
+2026-12-11 15:35:22,141 INFO === 車体キャリブレーション係数 ===
+2026-12-11 15:35:22,142 INFO センサ正規化 (mean, clamp=True):
+2026-12-11 15:35:22,142 INFO   ch0(左外): black=0.0475, white=0.8931, contrast=0.8456
+2026-12-11 15:35:22,142 INFO   ch1(左内): black=0.0434, white=0.8688, contrast=0.8254
+2026-12-11 15:35:22,143 INFO   ch2(右内): black=0.0455, white=0.9121, contrast=0.8667
+2026-12-11 15:35:22,143 INFO   ch3(右外): black=0.0289, white=0.6651, contrast=0.6362
+2026-12-11 15:35:22,143 INFO モータ補正: scale=(L:0.9364, R:1.0000), deadband=(L:0.000, R:0.000), startup_boost=(L:0.000, R:0.000, dur=0.000s)
+2026-12-11 15:35:22,143 INFO 参考モータ計測 (PWM=1.0): steady=(L:232.48139045484606, R:217.69094886581237) rpm, t63=(L:0.1110878340691291, R:0.10664305725955121) s
+2026-12-11 15:35:22,193 INFO Sensors initialized: [0.9110893991206643, 0.04445530043966772, 0.04543234000977048, 0.6150464093795798]
+2026-12-11 15:35:22,200 INFO Encoders initialized: left=BCM22, right=BCM17
+2026-12-11 15:35:22,200 INFO PID params: kp=0.350 ki=0.000 kd=0.045 base=0.65 min=0.25 hz=50.0 speed_fb=False lift_stop=True
+2026-12-11 15:35:22,201 INFO Waiting start delay: 5.00 s
+2026-12-11 15:35:27,203 INFO Sensor initialization complete; recording started
+2026-12-11 15:35:27,204 INFO Driving started (duration=unlimited)
+2026-12-11 15:36:00,828 WARNING Safety stop triggered: lift_off (LIFT_STOP)
+2026-12-11 15:36:00,830 INFO Motors stopped
+2026-12-11 15:36:00,841 INFO Run logging stopped

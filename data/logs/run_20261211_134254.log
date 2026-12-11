@@ -1,0 +1,13 @@
+2026-12-11 13:42:54,938 INFO Run initialized; CSV: /home/group13/EicDesignLab/dev13/pi/run_logs/run_20261211_134254.csv
+2026-12-11 13:42:54,939 INFO Program started
+2026-12-11 13:42:54,939 INFO Speed scale: 1.000
+2026-12-11 13:42:54,940 INFO === 車体キャリブレーション係数 ===
+2026-12-11 13:42:54,940 INFO センサ正規化: 無効（生値パススルー）
+2026-12-11 13:42:54,941 INFO モータ補正: scale=(L:1.0000, R:1.0000), deadband=(L:0.000, R:0.000), startup_boost=(L:0.000, R:0.000, dur=0.000s)
+2026-12-11 13:42:55,002 INFO Sensors initialized: [0.04445530043966772, 0.03273082559843665, 0.022960429897410872, 0.010258915486077269]
+2026-12-11 13:42:55,003 INFO Waiting start delay: 5.00 s
+2026-12-11 13:43:00,005 INFO Sensor initialization complete; recording started
+2026-12-11 13:43:00,009 INFO Driving started (duration=20.00 s)
+2026-12-11 13:43:20,016 INFO Driving duration reached (20.00 s); stopping
+2026-12-11 13:43:20,017 INFO Motors stopped
+2026-12-11 13:43:20,022 INFO Run logging stopped

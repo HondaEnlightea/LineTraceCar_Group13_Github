@@ -1,0 +1,19 @@
+2026-12-11 14:30:22,734 INFO Run initialized; CSV: /home/group13/EicDesignLab/dev13/pi/run_logs/run_20261211_143022.csv
+2026-12-11 14:30:22,735 INFO Program started
+2026-12-11 14:30:22,736 INFO Motor pins: left=(27, 26), right=(5, 6)
+2026-12-11 14:30:22,736 INFO Speed scale: 0.600
+2026-12-11 14:30:22,737 INFO === 車体キャリブレーション係数 ===
+2026-12-11 14:30:22,738 INFO センサ正規化 (mean, clamp=True):
+2026-12-11 14:30:22,738 INFO   ch0(左外): black=0.0475, white=0.8931, contrast=0.8456
+2026-12-11 14:30:22,738 INFO   ch1(左内): black=0.0434, white=0.8688, contrast=0.8254
+2026-12-11 14:30:22,739 INFO   ch2(右内): black=0.0455, white=0.9121, contrast=0.8667
+2026-12-11 14:30:22,739 INFO   ch3(右外): black=0.0289, white=0.6651, contrast=0.6362
+2026-12-11 14:30:22,739 INFO モータ補正: scale=(L:0.9364, R:1.0000), deadband=(L:0.000, R:0.000), startup_boost=(L:0.000, R:0.000, dur=0.000s)
+2026-12-11 14:30:22,739 INFO 参考モータ計測 (PWM=1.0): steady=(L:232.48139045484606, R:217.69094886581237) rpm, t63=(L:0.1110878340691291, R:0.10664305725955121) s
+2026-12-11 14:30:22,789 INFO Sensors initialized: [0.07278944797264297, 0.08158280410356622, 0.07962872496336093, 0.03273082559843665]
+2026-12-11 14:30:22,790 INFO Waiting start delay: 5.00 s
+2026-12-11 14:30:27,792 INFO Sensor initialization complete; recording started
+2026-12-11 14:30:27,797 INFO Driving started (duration=20.00 s)
+2026-12-11 14:30:47,802 INFO Driving duration reached (20.00 s); stopping
+2026-12-11 14:30:47,803 INFO Motors stopped
+2026-12-11 14:30:47,809 INFO Run logging stopped

@@ -1,0 +1,8 @@
+2026-12-11 13:40:56,310 INFO Run initialized; CSV: /home/group13/EicDesignLab/run_logs/run_20261211_134056.csv
+2026-12-11 13:40:56,312 INFO Program started
+2026-12-11 13:40:56,387 INFO Sensors initialized: [0.01514411333659016, 0.01319003419638487, 0.012212994626282336, 0.00830483634587198]
+2026-12-11 13:40:56,389 INFO Sensor initialization complete; recording started
+2026-12-11 13:40:56,391 INFO Driving started
+2026-12-11 13:41:14,852 INFO Motors stopped
+2026-12-11 13:41:22,352 INFO Graph saved: /home/group13/EicDesignLab/run_logs/run_20261211_134056_plot.png
+2026-12-11 13:41:22,353 INFO Run logging stopped
