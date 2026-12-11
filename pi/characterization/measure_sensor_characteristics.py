@@ -431,10 +431,10 @@ def run_static_test(
     include_ambient=False,
     check_motor_noise=False,
     noise_pwm=0.5,
-    ain1=6,
-    ain2=5,
-    bin1=26,
-    bin2=27,
+    left_fwd=27,
+    left_bwd=26,
+    right_fwd=5,
+    right_bwd=6,
     output_dir=None,
     yes=False,
     start_delay_s=0.0,
@@ -458,7 +458,7 @@ def run_static_test(
     if adc_factory is None:
         adc_factory = lambda ch: MCP3004(channel=ch)
     if robot_factory is None:
-        robot_factory = lambda: Robot(left=(ain1, ain2), right=(bin1, bin2))
+        robot_factory = lambda: Robot(left=(left_fwd, left_bwd), right=(right_fwd, right_bwd))
 
     (
         raw_path,
@@ -1035,10 +1035,10 @@ def build_parser():
         default=None,
         help='sweep モードで正規化値を同時表示するためのキャリブレーション JSON',
     )
-    parser.add_argument('--ain1', type=int, default=6, help='左モータ AIN1 (BCM)')
-    parser.add_argument('--ain2', type=int, default=5, help='左モータ AIN2 (BCM)')
-    parser.add_argument('--bin1', type=int, default=26, help='右モータ BIN1 (BCM)')
-    parser.add_argument('--bin2', type=int, default=27, help='右モータ BIN2 (BCM)')
+    parser.add_argument('--left-fwd', '--ain1', dest='left_fwd', type=int, default=27, help='左モータ前進側 BCM (実機 BOUT2/BIN2=27)')
+    parser.add_argument('--left-bwd', '--ain2', dest='left_bwd', type=int, default=26, help='左モータ後退側 BCM (実機 BOUT1/BIN1=26)')
+    parser.add_argument('--right-fwd', '--bin1', dest='right_fwd', type=int, default=5, help='右モータ前進側 BCM (実機 AOUT2/AIN2=5)')
+    parser.add_argument('--right-bwd', '--bin2', dest='right_bwd', type=int, default=6, help='右モータ後退側 BCM (実機 AOUT1/AIN1=6)')
     parser.add_argument(
         '--output-dir',
         type=Path,
@@ -1101,10 +1101,10 @@ def main(argv=None):
             include_ambient=args.include_ambient,
             check_motor_noise=args.check_motor_noise,
             noise_pwm=args.noise_pwm,
-            ain1=args.ain1,
-            ain2=args.ain2,
-            bin1=args.bin1,
-            bin2=args.bin2,
+            left_fwd=args.left_fwd,
+            left_bwd=args.left_bwd,
+            right_fwd=args.right_fwd,
+            right_bwd=args.right_bwd,
             output_dir=args.output_dir,
             yes=args.yes,
             start_delay_s=args.start_delay,

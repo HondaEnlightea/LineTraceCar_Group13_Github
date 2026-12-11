@@ -16,6 +16,7 @@ Raspberry Pi Zero 2 W での動作を想定し、標準ライブラリと gpioze
 
 import argparse
 import csv
+import json
 import os
 import signal
 import statistics
@@ -61,6 +62,15 @@ SUMMARY_HEADER = [
     'rpm_ratio_r_over_l',
     'pwm_scale_left',
     'pwm_scale_right',
+    'dead_time_left_s',
+    'dead_time_right_s',
+    'dead_time_diff_r_minus_l_s',
+    't63_left_s',
+    't63_right_s',
+    't63_diff_r_minus_l_s',
+    't90_left_s',
+    't90_right_s',
+    't90_diff_r_minus_l_s',
 ]
 
 
@@ -98,6 +108,7 @@ class CharacterizationEncoder:
         self._t0 = None
         self._k = 0
         self._last_edge = None
+        self._first_edge_time = None
 
         self.dev = device_cls(pin)
         self.dev.when_activated = self._on_edge
@@ -114,6 +125,8 @@ class CharacterizationEncoder:
                 return
 
             self._last_edge = t
+            if self._first_edge_time is None:
+                self._first_edge_time = t
             self._total_edges += 1
 
             if self._t0 is None:
@@ -137,6 +150,12 @@ class CharacterizationEncoder:
             self._t0 = None
             self._k = 0
             self._last_edge = None
+            self._first_edge_time = None
+
+    def first_edge_time(self):
+        """最初の有効エッジ時刻（未検出時は None）を返す。"""
+        with self._lock:
+            return self._first_edge_time
 
     def snapshot(self):
         """現在の (累計エッジ数, 瞬時RPM) を原子的に返す。"""
@@ -180,19 +199,24 @@ def parse_pwm_list(raw_text):
     return values
 
 
-def build_pwm_sequence(base_pwms, up_down=False, include_reverse=False):
+def build_pwm_sequence(base_pwms, up_down=False, include_reverse=False, repeats=1):
     """試験用の PWM シーケンスを構築する。"""
+    if repeats < 1:
+        raise ValueError('repeats は 1 以上を指定してください')
     fwd = list(base_pwms)
     if up_down and len(fwd) > 1:
         fwd.extend(reversed(fwd[:-1]))
-    seq = list(fwd)
+    one_pass = list(fwd)
     if include_reverse:
-        seq.extend(-val for val in fwd)
+        one_pass.extend(-val for val in fwd)
+    seq = []
+    for _ in range(repeats):
+        seq.extend(one_pass)
     return seq
 
 
 def _create_unique_files(output_dir, prefix):
-    """既存ファイルを上書きしないユニークな CSV ファイルペアを作成する。"""
+    """既存ファイルを上書きしないユニークな CSV/JSON ファイル群を作成する。"""
     output_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     suffix = 0
@@ -202,19 +226,24 @@ def _create_unique_files(output_dir, prefix):
             stem = '{}_{:02d}'.format(stem, suffix)
         raw_path = output_dir / '{}_raw.csv'.format(stem)
         summary_path = output_dir / '{}_summary.csv'.format(stem)
+        cal_path = output_dir / '{}_calibration.json'.format(stem)
         raw_file = None
         summary_file = None
+        cal_file = None
         try:
             raw_file = raw_path.open('x', newline='', encoding='utf-8')
             summary_file = summary_path.open('x', newline='', encoding='utf-8')
-            return raw_path, summary_path, raw_file, summary_file
+            cal_file = cal_path.open('x', encoding='utf-8')
+            return raw_path, summary_path, cal_path, raw_file, summary_file, cal_file
         except FileExistsError:
-            if raw_file is not None:
-                raw_file.close()
-                raw_path.unlink(missing_ok=True)
-            if summary_file is not None:
-                summary_file.close()
-                summary_path.unlink(missing_ok=True)
+            for handle, path in (
+                (raw_file, raw_path),
+                (summary_file, summary_path),
+                (cal_file, cal_path),
+            ):
+                if handle is not None:
+                    handle.close()
+                    path.unlink(missing_ok=True)
             suffix += 1
 
 
@@ -295,6 +324,211 @@ def _compute_scale_factors(rpm_left, rpm_right):
     return 1.0, rpm_left / rpm_right
 
 
+def _find_threshold_crossing_time(t_start, samples, value_index, target_rpm):
+    """サンプル列から目標 RPM 到達時刻 (t_start 基準の秒) を線形補間で求める。"""
+    if target_rpm <= 0.0 or not samples:
+        return None
+    prev_t = t_start
+    prev_rpm = 0.0
+    for sample in samples:
+        t = sample[0]
+        rpm = sample[value_index]
+        if rpm >= target_rpm:
+            if t <= prev_t or rpm <= prev_rpm:
+                return max(0.0, t - t_start)
+            frac = (target_rpm - prev_rpm) / (rpm - prev_rpm)
+            t_cross = prev_t + frac * (t - prev_t)
+            return max(0.0, t_cross - t_start)
+        prev_t = t
+        prev_rpm = rpm
+    return None
+
+
+def _compute_step_response_metrics(
+    t_step_start,
+    step_samples,
+    steady_rpm_l,
+    steady_rpm_r,
+    first_edge_l=None,
+    first_edge_r=None,
+):
+    """ステップ応答の無駄時間 (dead_time) および立ち上がり時間 (t63, t90) を計算する。"""
+    def _dead_time(first_edge_t, rpm_idx, edge_idx):
+        if first_edge_t is not None:
+            return max(0.0, first_edge_t - t_step_start)
+        for sample in step_samples:
+            if sample[edge_idx] > 0 or sample[rpm_idx] > 0.0:
+                return max(0.0, sample[0] - t_step_start)
+        return None
+
+    def _diff(val_l, val_r):
+        if val_l is not None and val_r is not None:
+            return val_r - val_l
+        return None
+
+    dead_l = _dead_time(first_edge_l, 1, 3)
+    dead_r = _dead_time(first_edge_r, 2, 4)
+
+    t63_l = (
+        _find_threshold_crossing_time(t_step_start, step_samples, 1, 0.632 * steady_rpm_l)
+        if steady_rpm_l >= 1.0
+        else None
+    )
+    t63_r = (
+        _find_threshold_crossing_time(t_step_start, step_samples, 2, 0.632 * steady_rpm_r)
+        if steady_rpm_r >= 1.0
+        else None
+    )
+    t90_l = (
+        _find_threshold_crossing_time(t_step_start, step_samples, 1, 0.90 * steady_rpm_l)
+        if steady_rpm_l >= 1.0
+        else None
+    )
+    t90_r = (
+        _find_threshold_crossing_time(t_step_start, step_samples, 2, 0.90 * steady_rpm_r)
+        if steady_rpm_r >= 1.0
+        else None
+    )
+
+    return {
+        'dead_time_left_s': dead_l,
+        'dead_time_right_s': dead_r,
+        'dead_time_diff_r_minus_l_s': _diff(dead_l, dead_r),
+        't63_left_s': t63_l,
+        't63_right_s': t63_r,
+        't63_diff_r_minus_l_s': _diff(t63_l, t63_r),
+        't90_left_s': t90_l,
+        't90_right_s': t90_r,
+        't90_diff_r_minus_l_s': _diff(t90_l, t90_r),
+    }
+
+
+def _mean_or_none(values):
+    """None を除外した平均値を返す（空なら None）。"""
+    valid = [v for v in values if v is not None]
+    return statistics.fmean(valid) if valid else None
+
+
+def _build_motor_calibration(
+    summary_rows,
+    *,
+    condition,
+    cpr,
+    sample_interval_s,
+    warnings,
+    aborted,
+):
+    """計測結果から走行反映用のモータキャリブレーション辞書を生成する。"""
+    active_fwd = [
+        r for r in summary_rows
+        if r['motor_command'] > 0.0
+        and r['rpm_left_count'] >= 1.0
+        and r['rpm_right_count'] >= 1.0
+    ]
+    working = [r for r in active_fwd if r['motor_command'] >= 0.30] or active_fwd
+
+    if working:
+        sum_l = sum(r['rpm_left_count'] for r in working)
+        sum_r = sum(r['rpm_right_count'] for r in working)
+        if sum_l > 0.0 and sum_r > 0.0:
+            mean_ratio = sum_r / sum_l
+            rec_scale_l, rec_scale_r = _compute_scale_factors(1.0, mean_ratio)
+        else:
+            rec_scale_l, rec_scale_r = 1.0, 1.0
+    else:
+        rec_scale_l, rec_scale_r = 1.0, 1.0
+
+    deadband_left_cmds = [
+        r['motor_command']
+        for r in summary_rows
+        if r['motor_command'] > 0.0 and r['rpm_left_count'] < 1.0
+    ]
+    deadband_right_cmds = [
+        r['motor_command']
+        for r in summary_rows
+        if r['motor_command'] > 0.0 and r['rpm_right_count'] < 1.0
+    ]
+    deadband_left = max(deadband_left_cmds) if deadband_left_cmds else 0.0
+    deadband_right = max(deadband_right_cmds) if deadband_right_cmds else 0.0
+
+    full_speed_step = None
+    startup_boost_left = 0.0
+    startup_boost_right = 0.0
+    startup_boost_duration_s = 0.0
+
+    if active_fwd:
+        max_cmd = max(r['motor_command'] for r in active_fwd)
+        full_rows = [
+            r for r in active_fwd if abs(r['motor_command'] - max_cmd) < 1e-6
+        ]
+        rpm_l_avg = statistics.fmean(r['rpm_left_count'] for r in full_rows)
+        rpm_r_avg = statistics.fmean(r['rpm_right_count'] for r in full_rows)
+        fs_scale_l, fs_scale_r = _compute_scale_factors(rpm_l_avg, rpm_r_avg)
+        dead_l_avg = _mean_or_none([r.get('dead_time_left_s') for r in full_rows])
+        dead_r_avg = _mean_or_none([r.get('dead_time_right_s') for r in full_rows])
+        t63_l_avg = _mean_or_none([r.get('t63_left_s') for r in full_rows])
+        t63_r_avg = _mean_or_none([r.get('t63_right_s') for r in full_rows])
+        t90_l_avg = _mean_or_none([r.get('t90_left_s') for r in full_rows])
+        t90_r_avg = _mean_or_none([r.get('t90_right_s') for r in full_rows])
+
+        def _opt_diff(a, b):
+            return (b - a) if (a is not None and b is not None) else None
+
+        full_speed_step = {
+            'motor_command': max_cmd,
+            'repeats_averaged': len(full_rows),
+            'rpm_left_count': rpm_l_avg,
+            'rpm_right_count': rpm_r_avg,
+            'rpm_diff_r_minus_l': rpm_r_avg - rpm_l_avg,
+            'rpm_ratio_r_over_l': (rpm_r_avg / rpm_l_avg) if rpm_l_avg > 0.0 else None,
+            'pwm_scale_left': fs_scale_l,
+            'pwm_scale_right': fs_scale_r,
+            'dead_time_left_s': dead_l_avg,
+            'dead_time_right_s': dead_r_avg,
+            'dead_time_diff_r_minus_l_s': _opt_diff(dead_l_avg, dead_r_avg),
+            't63_left_s': t63_l_avg,
+            't63_right_s': t63_r_avg,
+            't63_diff_r_minus_l_s': _opt_diff(t63_l_avg, t63_r_avg),
+            't90_left_s': t90_l_avg,
+            't90_right_s': t90_r_avg,
+            't90_diff_r_minus_l_s': _opt_diff(t90_l_avg, t90_r_avg),
+        }
+
+        delta_rise = full_speed_step['t63_diff_r_minus_l_s']
+        if delta_rise is None:
+            delta_rise = full_speed_step['t90_diff_r_minus_l_s']
+        if delta_rise is not None and abs(delta_rise) >= 0.03:
+            boost = round(min(0.15, abs(delta_rise) * 0.5), 4)
+            duration = round(min(0.25, abs(delta_rise)), 4)
+            startup_boost_duration_s = duration
+            if delta_rise > 0.0:
+                startup_boost_right = boost
+            else:
+                startup_boost_left = boost
+
+    return {
+        'metadata': {
+            'created_at': datetime.now().isoformat(timespec='seconds'),
+            'condition': condition,
+            'cpr': cpr,
+            'sample_interval_s': sample_interval_s,
+            'aborted': aborted,
+        },
+        'summary': {
+            'recommended_pwm_scale_left': rec_scale_l,
+            'recommended_pwm_scale_right': rec_scale_r,
+            'deadband_left': deadband_left,
+            'deadband_right': deadband_right,
+            'startup_boost_left': startup_boost_left,
+            'startup_boost_right': startup_boost_right,
+            'startup_boost_duration_s': startup_boost_duration_s,
+            'full_speed_step': full_speed_step,
+        },
+        'steps': summary_rows,
+        'warnings': list(warnings),
+    }
+
+
 def _run_sampling_phase(
     *,
     duration_s,
@@ -319,8 +553,7 @@ def _run_sampling_phase(
     phase_start = clock()
     end_time = phase_start + duration_s
     next_tick = phase_start
-    rpm_left_samples = []
-    rpm_right_samples = []
+    samples = []
     sample_count = 0
 
     while not stop_event.is_set():
@@ -340,13 +573,10 @@ def _run_sampling_phase(
             edges_r,
             condition,
         ])
+        samples.append((now, rpm_l, rpm_r, edges_l, edges_r))
         sample_count += 1
         if sample_count % 10 == 0:
             raw_file.flush()
-
-        if phase_name == 'steady':
-            rpm_left_samples.append(rpm_l)
-            rpm_right_samples.append(rpm_r)
 
         next_tick += sample_interval_s
         now_after = clock()
@@ -360,20 +590,26 @@ def _run_sampling_phase(
         if wait_s > 0.0:
             sleep_fn(wait_s)
 
-    return list(zip(rpm_left_samples, rpm_right_samples)), sample_count
+    return samples, sample_count
 
 
 def _format_summary_table(summary_rows):
     """コンソール表示用のサマリ表と診断警告を作成する。"""
+    def _fmt_pair(v_l, v_r):
+        l_txt = '{:.2f}'.format(v_l) if v_l is not None else '-'
+        r_txt = '{:.2f}'.format(v_r) if v_r is not None else '-'
+        return '{}/{}'.format(l_txt, r_txt)
+
     lines = []
     header = (
-        'Step | PWM   | L_cnt[rpm] | R_cnt[rpm] | R-L[rpm] | R/L   | Scale(L, R)'
+        'Step | PWM   | L_cnt[rpm] | R_cnt[rpm] | R-L[rpm] | R/L   | Scale(L, R)    | t63(L/R)[s] | t90(L/R)[s]'
     )
     lines.append(header)
     lines.append('-' * len(header))
 
     deadband_cmds = []
     max_asym_entry = None
+    max_rise_entry = None
 
     for row in summary_rows:
         rpm_l = row['rpm_left_count']
@@ -381,8 +617,10 @@ def _format_summary_table(summary_rows):
         diff = row['rpm_diff_r_minus_l']
         ratio = row['rpm_ratio_r_over_l']
         ratio_str = '{:.3f}'.format(ratio) if ratio is not None else '  N/A'
+        t63_str = _fmt_pair(row.get('t63_left_s'), row.get('t63_right_s'))
+        t90_str = _fmt_pair(row.get('t90_left_s'), row.get('t90_right_s'))
         lines.append(
-            '{:4d} | {:+5.2f} | {:10.2f} | {:10.2f} | {:+8.2f} | {} | ({:.3f}, {:.3f})'.format(
+            '{:4d} | {:+5.2f} | {:10.2f} | {:10.2f} | {:+8.2f} | {} | ({:.3f}, {:.3f}) | {:11s} | {:11s}'.format(
                 row['step_index'],
                 row['motor_command'],
                 rpm_l,
@@ -391,6 +629,8 @@ def _format_summary_table(summary_rows):
                 ratio_str,
                 row['pwm_scale_left'],
                 row['pwm_scale_right'],
+                t63_str,
+                t90_str,
             )
         )
 
@@ -400,6 +640,15 @@ def _format_summary_table(summary_rows):
             rel_asym = abs(diff) / max(rpm_l, rpm_r)
             if max_asym_entry is None or rel_asym > max_asym_entry[0]:
                 max_asym_entry = (rel_asym, row['motor_command'], diff)
+
+        t63_diff = row.get('t63_diff_r_minus_l_s')
+        t90_diff = row.get('t90_diff_r_minus_l_s')
+        if (t63_diff is not None and abs(t63_diff) >= 0.05) or (
+            t90_diff is not None and abs(t90_diff) >= 0.08
+        ):
+            metric_val = abs(t63_diff) if t63_diff is not None else abs(t90_diff)
+            if max_rise_entry is None or metric_val > max_rise_entry[0]:
+                max_rise_entry = (metric_val, row['motor_command'], t63_diff, t90_diff)
 
     warnings = []
     if deadband_cmds:
@@ -413,6 +662,17 @@ def _format_summary_table(summary_rows):
                 max_asym_entry[1], max_asym_entry[0] * 100.0, max_asym_entry[2]
             )
         )
+    if max_rise_entry is not None:
+        parts = []
+        if max_rise_entry[2] is not None:
+            parts.append('Δt63={:+.3f}s'.format(max_rise_entry[2]))
+        if max_rise_entry[3] is not None:
+            parts.append('Δt90={:+.3f}s'.format(max_rise_entry[3]))
+        warnings.append(
+            '立ち上がり時間差を検出しました: PWM={:+.2f} ({})'.format(
+                max_rise_entry[1], ', '.join(parts)
+            )
+        )
     return '\n'.join(lines), warnings
 
 
@@ -421,6 +681,7 @@ def run_motor_test(
     pwms=DEFAULT_PWMS,
     up_down=False,
     include_reverse=False,
+    repeats=1,
     settle_s=1.5,
     measure_s=3.0,
     rest_s=1.5,
@@ -429,10 +690,10 @@ def run_motor_test(
     edges_per_calc=4,
     timeout_s=0.5,
     glitch_ms=0.5,
-    ain1=6,
-    ain2=5,
-    bin1=26,
-    bin2=27,
+    left_fwd=27,
+    left_bwd=26,
+    right_fwd=5,
+    right_bwd=6,
     enc_left_pin=22,
     enc_right_pin=17,
     condition='noload',
@@ -456,7 +717,7 @@ def run_motor_test(
         output_dir = Path(output_dir)
 
     if robot_factory is None:
-        robot_factory = lambda: Robot(left=(ain1, ain2), right=(bin1, bin2))
+        robot_factory = lambda: Robot(left=(left_fwd, left_bwd), right=(right_fwd, right_bwd))
     if encoder_factory is None:
         glitch_s = max(0.0, glitch_ms / 1000.0)
         encoder_factory = lambda pin: CharacterizationEncoder(
@@ -469,7 +730,7 @@ def run_motor_test(
         )
 
     pwm_sequence = build_pwm_sequence(
-        pwms, up_down=up_down, include_reverse=include_reverse
+        pwms, up_down=up_down, include_reverse=include_reverse, repeats=repeats
     )
 
     if not yes:
@@ -480,7 +741,7 @@ def run_motor_test(
         print('注意: 車輪が浮いていること（空転時）または安全な走行スペースを確認してください。')
         input_fn('準備ができたら Enter キーを押してください（中止は Ctrl+C）: ')
 
-    raw_path, summary_path, raw_file, summary_file = _create_unique_files(
+    raw_path, summary_path, cal_path, raw_file, summary_file, cal_file = _create_unique_files(
         output_dir, 'motor_char'
     )
     raw_writer = csv.writer(raw_file)
@@ -505,6 +766,8 @@ def run_motor_test(
     enc_right = None
     status_led = _StatusLED(led_pin, led_factory=led_factory)
     summary_rows = []
+    warnings = []
+    cal_payload = None
     aborted = False
 
     try:
@@ -533,8 +796,9 @@ def run_motor_test(
             enc_left.reset()
             enc_right.reset()
             motors.value = (cmd, cmd)
+            t_step_start = clock()
 
-            _run_sampling_phase(
+            settle_samples, _ = _run_sampling_phase(
                 duration_s=settle_s,
                 sample_interval_s=sample_interval_s,
                 step_index=step_index,
@@ -558,7 +822,7 @@ def run_motor_test(
             edges_l_0, _ = enc_left.snapshot()
             edges_r_0, _ = enc_right.snapshot()
 
-            steady_pairs, _ = _run_sampling_phase(
+            steady_samples, _ = _run_sampling_phase(
                 duration_s=measure_s,
                 sample_interval_s=sample_interval_s,
                 step_index=step_index,
@@ -586,14 +850,25 @@ def run_motor_test(
             rpm_l_count = 60.0 * (d_edges_l / float(cpr)) / dt_steady
             rpm_r_count = 60.0 * (d_edges_r / float(cpr)) / dt_steady
 
-            l_samples = [pair[0] for pair in steady_pairs]
-            r_samples = [pair[1] for pair in steady_pairs]
+            l_samples = [s[1] for s in steady_samples]
+            r_samples = [s[2] for s in steady_samples]
             rpm_l_mean, rpm_l_std = _compute_stats(l_samples)
             rpm_r_mean, rpm_r_std = _compute_stats(r_samples)
 
             rpm_diff = rpm_r_count - rpm_l_count
             rpm_ratio = (rpm_r_count / rpm_l_count) if rpm_l_count > 0.0 else None
             scale_l, scale_r = _compute_scale_factors(rpm_l_count, rpm_r_count)
+
+            first_edge_l = enc_left.first_edge_time() if hasattr(enc_left, 'first_edge_time') else None
+            first_edge_r = enc_right.first_edge_time() if hasattr(enc_right, 'first_edge_time') else None
+            rise_metrics = _compute_step_response_metrics(
+                t_step_start,
+                settle_samples + steady_samples,
+                rpm_l_count,
+                rpm_r_count,
+                first_edge_l=first_edge_l,
+                first_edge_r=first_edge_r,
+            )
 
             row_dict = {
                 'step_index': step_index,
@@ -613,8 +888,14 @@ def run_motor_test(
                 'rpm_ratio_r_over_l': rpm_ratio,
                 'pwm_scale_left': scale_l,
                 'pwm_scale_right': scale_r,
+                **rise_metrics,
             }
             summary_rows.append(row_dict)
+
+            def _fmt_opt(val, signed=False):
+                if val is None:
+                    return ''
+                return ('{:+.3f}' if signed else '{:.3f}').format(val)
 
             summary_writer.writerow([
                 step_index,
@@ -634,6 +915,15 @@ def run_motor_test(
                 '{:.4f}'.format(rpm_ratio) if rpm_ratio is not None else '',
                 '{:.4f}'.format(scale_l),
                 '{:.4f}'.format(scale_r),
+                _fmt_opt(rise_metrics['dead_time_left_s']),
+                _fmt_opt(rise_metrics['dead_time_right_s']),
+                _fmt_opt(rise_metrics['dead_time_diff_r_minus_l_s'], signed=True),
+                _fmt_opt(rise_metrics['t63_left_s']),
+                _fmt_opt(rise_metrics['t63_right_s']),
+                _fmt_opt(rise_metrics['t63_diff_r_minus_l_s'], signed=True),
+                _fmt_opt(rise_metrics['t90_left_s']),
+                _fmt_opt(rise_metrics['t90_right_s']),
+                _fmt_opt(rise_metrics['t90_diff_r_minus_l_s'], signed=True),
             ])
             _flush_and_sync(raw_file)
             _flush_and_sync(summary_file)
@@ -686,16 +976,34 @@ def run_motor_test(
                             status_led.close()
                         finally:
                             try:
-                                _flush_and_sync(raw_file)
-                                raw_file.close()
+                                if summary_rows:
+                                    table_text, warnings = _format_summary_table(summary_rows)
+                                else:
+                                    table_text, warnings = '', []
+                                cal_payload = _build_motor_calibration(
+                                    summary_rows,
+                                    condition=condition,
+                                    cpr=cpr,
+                                    sample_interval_s=sample_interval_s,
+                                    warnings=warnings,
+                                    aborted=aborted,
+                                )
+                                json.dump(cal_payload, cal_file, ensure_ascii=False, indent=2)
+                                _flush_and_sync(cal_file)
                             finally:
-                                _flush_and_sync(summary_file)
-                                summary_file.close()
-                                if sigterm_registered:
-                                    signal.signal(signal.SIGTERM, previous_sigterm)
+                                try:
+                                    _flush_and_sync(raw_file)
+                                    raw_file.close()
+                                finally:
+                                    try:
+                                        _flush_and_sync(summary_file)
+                                        summary_file.close()
+                                    finally:
+                                        cal_file.close()
+                                        if sigterm_registered:
+                                            signal.signal(signal.SIGTERM, previous_sigterm)
 
     if summary_rows:
-        table_text, warnings = _format_summary_table(summary_rows)
         print('\n=== 計測サマリ ===')
         print(table_text)
         for warning in warnings:
@@ -704,8 +1012,9 @@ def run_motor_test(
         print('\n[注意] 完了した計測ステップがありません。')
 
     print('\n保存ファイル:')
-    print('  生データ CSV : {}'.format(raw_path))
-    print('  サマリ CSV   : {}'.format(summary_path))
+    print('  生データ CSV       : {}'.format(raw_path))
+    print('  サマリ CSV         : {}'.format(summary_path))
+    print('  キャリブレーション : {}'.format(cal_path))
 
     if auto_poweroff and not aborted:
         print('自動シャットダウンを実行します（緑色 LED が完全消灯してから電源を切ってください）。')
@@ -717,7 +1026,9 @@ def run_motor_test(
     return {
         'raw_path': raw_path,
         'summary_path': summary_path,
+        'calibration_path': cal_path,
         'summary_rows': summary_rows,
+        'calibration': cal_payload,
         'aborted': aborted,
     }
 
@@ -729,8 +1040,19 @@ def build_parser():
     )
     parser.add_argument(
         '--pwms',
-        default=','.join('{:.2f}'.format(v) for v in DEFAULT_PWMS),
+        default=None,
         help='計測する正の PWM 指令値（カンマ区切り、既定: 0.15,0.20,0.30,0.40,0.60,0.80,1.00）',
+    )
+    parser.add_argument(
+        '--full-step',
+        action='store_true',
+        help='フル回転 (PWM=1.0) の立ち上がり＋定常特性を高速サンプリングで計測するプリセット',
+    )
+    parser.add_argument(
+        '--repeats',
+        type=int,
+        default=1,
+        help='PWM 列を繰り返す回数（既定: 1）',
     )
     parser.add_argument(
         '--up-down',
@@ -763,8 +1085,8 @@ def build_parser():
     parser.add_argument(
         '--sample-interval',
         type=float,
-        default=0.1,
-        help='生データ CSV の記録周期 [s]（既定: 0.1）',
+        default=None,
+        help='生データ CSV の記録周期 [s]（既定: 0.1、--full-step 時: 0.02）',
     )
     parser.add_argument(
         '--cpr',
@@ -775,8 +1097,8 @@ def build_parser():
     parser.add_argument(
         '--edges-per-calc',
         type=int,
-        default=4,
-        help='瞬時 RPM 計算に使うエッジ数（既定: 4）',
+        default=None,
+        help='瞬時 RPM 計算に使うエッジ数（既定: 4、--full-step 時: 2）',
     )
     parser.add_argument(
         '--timeout',
@@ -790,10 +1112,10 @@ def build_parser():
         default=0.5,
         help='チャタリング/ノイズとみなして無視する最小エッジ間隔 [ms]（既定: 0.5）',
     )
-    parser.add_argument('--ain1', type=int, default=6, help='左モータ AIN1 (BCM)')
-    parser.add_argument('--ain2', type=int, default=5, help='左モータ AIN2 (BCM)')
-    parser.add_argument('--bin1', type=int, default=26, help='右モータ BIN1 (BCM)')
-    parser.add_argument('--bin2', type=int, default=27, help='右モータ BIN2 (BCM)')
+    parser.add_argument('--left-fwd', '--ain1', dest='left_fwd', type=int, default=27, help='左モータ前進側 BCM (実機 BOUT2/BIN2=27)')
+    parser.add_argument('--left-bwd', '--ain2', dest='left_bwd', type=int, default=26, help='左モータ後退側 BCM (実機 BOUT1/BIN1=26)')
+    parser.add_argument('--right-fwd', '--bin1', dest='right_fwd', type=int, default=5, help='右モータ前進側 BCM (実機 AOUT2/AIN2=5)')
+    parser.add_argument('--right-bwd', '--bin2', dest='right_bwd', type=int, default=6, help='右モータ後退側 BCM (実機 AOUT1/AIN1=6)')
     parser.add_argument('--enc-left', type=int, default=22, help='左エンコーダピン (BCM)')
     parser.add_argument('--enc-right', type=int, default=17, help='右エンコーダピン (BCM)')
     parser.add_argument(
@@ -832,37 +1154,59 @@ def build_parser():
     return parser
 
 
+def resolve_cli_args(parser, args):
+    """CLI 引数（特に --full-step プリセット）を解決・検証する。"""
+    if args.pwms is not None:
+        try:
+            pwms = parse_pwm_list(args.pwms)
+        except ValueError as exc:
+            parser.error(str(exc))
+    elif args.full_step:
+        pwms = [1.0]
+    else:
+        pwms = list(DEFAULT_PWMS)
+
+    sample_interval = args.sample_interval
+    if sample_interval is None:
+        sample_interval = 0.02 if args.full_step else 0.1
+
+    edges_per_calc = args.edges_per_calc
+    if edges_per_calc is None:
+        edges_per_calc = 2 if args.full_step else 4
+
+    if args.repeats < 1:
+        parser.error('--repeats は 1 以上の整数を指定してください')
+    if args.settle < 0.0 or args.rest < 0.0 or args.measure <= 0.0 or args.start_delay < 0.0:
+        parser.error('--settle, --rest, --start-delay は 0 以上、--measure は正の数を指定してください')
+    if sample_interval <= 0.0 or args.cpr <= 0 or edges_per_calc <= 0:
+        parser.error('--sample-interval, --cpr, --edges-per-calc は正の数を指定してください')
+
+    return pwms, sample_interval, edges_per_calc
+
+
 def main(argv=None):
     """メイン関数。"""
     parser = build_parser()
     args = parser.parse_args(argv)
-
-    try:
-        pwms = parse_pwm_list(args.pwms)
-    except ValueError as exc:
-        parser.error(str(exc))
-
-    if args.settle < 0.0 or args.rest < 0.0 or args.measure <= 0.0 or args.start_delay < 0.0:
-        parser.error('--settle, --rest, --start-delay は 0 以上、--measure は正の数を指定してください')
-    if args.sample_interval <= 0.0 or args.cpr <= 0 or args.edges_per_calc <= 0:
-        parser.error('--sample-interval, --cpr, --edges-per-calc は正の数を指定してください')
+    pwms, sample_interval, edges_per_calc = resolve_cli_args(parser, args)
 
     run_motor_test(
         pwms=pwms,
         up_down=args.up_down,
         include_reverse=args.include_reverse,
+        repeats=args.repeats,
         settle_s=args.settle,
         measure_s=args.measure,
         rest_s=args.rest,
-        sample_interval_s=args.sample_interval,
+        sample_interval_s=sample_interval,
         cpr=args.cpr,
-        edges_per_calc=args.edges_per_calc,
+        edges_per_calc=edges_per_calc,
         timeout_s=args.timeout,
         glitch_ms=args.glitch_ms,
-        ain1=args.ain1,
-        ain2=args.ain2,
-        bin1=args.bin1,
-        bin2=args.bin2,
+        left_fwd=args.left_fwd,
+        left_bwd=args.left_bwd,
+        right_fwd=args.right_fwd,
+        right_bwd=args.right_bwd,
         enc_left_pin=args.enc_left,
         enc_right_pin=args.enc_right,
         condition=args.condition,
