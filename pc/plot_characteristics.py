@@ -21,36 +21,12 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use('Agg')
-from matplotlib import font_manager
 import matplotlib.pyplot as plt
 
-
-JAPANESE_FONT_CANDIDATES = (
-    'Meiryo',
-    'Yu Gothic',
-    'MS Gothic',
-    'Noto Sans CJK JP',
-    'Noto Sans JP',
-    'IPAGothic',
-    'TakaoGothic',
-)
-
-
-_FONT_CONFIGURED = False
-
-
-def configure_japanese_font():
-    """環境で利用可能な日本語フォントを選択する（無ければ既定フォントを維持）。"""
-    global _FONT_CONFIGURED
-    if _FONT_CONFIGURED:
-        return
-    available = {font.name for font in font_manager.fontManager.ttflist}
-    for name in JAPANESE_FONT_CANDIDATES:
-        if name in available:
-            plt.rcParams['font.family'] = name
-            break
-    plt.rcParams['axes.unicode_minus'] = False
-    _FONT_CONFIGURED = True
+try:
+    from pc.plot_font import JAPANESE_FONT_CANDIDATES, configure_japanese_font
+except ImportError:
+    from plot_font import JAPANESE_FONT_CANDIDATES, configure_japanese_font
 
 
 def detect_csv_kind(csv_path):
@@ -117,13 +93,48 @@ def plot_motor_summary(summary_csv, output_path=None, raw_csv=None):
     x_idx = list(range(len(pwms)))
     x_labels = ['{:+.2f}'.format(p) for p in pwms]
 
-    n_panels = 3 if raw_rows is not None else 2
+    pos_rows = [r for r in rows if float(r['motor_command']) > 0.0]
+    rise_row = None
+    rise_samples = []
+    if raw_rows is not None and pos_rows:
+        max_pos_cmd = max(float(r['motor_command']) for r in pos_rows)
+        rise_row = next(
+            r for r in pos_rows if abs(float(r['motor_command']) - max_pos_cmd) < 1e-6
+        )
+        target_step = int(float(rise_row['step_index']))
+        step_raw = [
+            r for r in raw_rows
+            if int(float(r['step_index'])) == target_step
+            and r.get('phase', '') in ('settle', 'steady')
+        ]
+        if step_raw:
+            t0 = float(step_raw[0]['time_s'])
+            settle_s = float(rise_row.get('settle_s') or 1.5)
+            max_rel_t = settle_s + 1.0
+            for r in step_raw:
+                t_rel = float(r['time_s']) - t0
+                if t_rel <= max_rel_t + 1e-9:
+                    rise_samples.append((t_rel, float(r['rpm_left']), float(r['rpm_right'])))
+            if not rise_samples:
+                rise_samples = [
+                    (float(r['time_s']) - t0, float(r['rpm_left']), float(r['rpm_right']))
+                    for r in step_raw
+                ]
+
+    n_panels = 2
+    if raw_rows is not None:
+        n_panels = 4 if rise_samples else 3
+
     fig, axes = plt.subplots(n_panels, 1, figsize=(10, 4 * n_panels))
     if n_panels == 2:
         ax_rpm, ax_diff = axes
         ax_raw = None
-    else:
+        ax_rise = None
+    elif n_panels == 3:
         ax_rpm, ax_diff, ax_raw = axes
+        ax_rise = None
+    else:
+        ax_rpm, ax_diff, ax_raw, ax_rise = axes
 
     # 1. PWM vs 定常 RPM
     ax_rpm.errorbar(
@@ -181,6 +192,39 @@ def plot_motor_summary(summary_csv, output_path=None, raw_csv=None):
         ax_cmd.margins(y=0.1)
         ax_cmd.set_ylabel('PWM指令値')
         ax_raw.legend(l1 + l2 + l3, [ln.get_label() for ln in (l1 + l2 + l3)], loc='best')
+
+    # 4. 立ち上がり過渡応答（最大正 PWM ステップ）
+    if ax_rise is not None and rise_row is not None and rise_samples:
+        rt = [s[0] for s in rise_samples]
+        rl = [s[1] for s in rise_samples]
+        rr = [s[2] for s in rise_samples]
+        steady_l = float(rise_row['rpm_left_count'])
+        steady_r = float(rise_row['rpm_right_count'])
+
+        ax_rise.plot(rt, rl, marker='o', markersize=3, color='tab:orange', label='左車輪 [rpm]')
+        ax_rise.plot(rt, rr, marker='s', markersize=3, color='tab:blue', label='右車輪 [rpm]')
+        ax_rise.axhline(steady_l, color='tab:orange', linestyle='--', linewidth=1, label='左 定常 ({:.1f} rpm)'.format(steady_l))
+        ax_rise.axhline(steady_r, color='tab:blue', linestyle='--', linewidth=1, label='右 定常 ({:.1f} rpm)'.format(steady_r))
+
+        info_parts = ['Step {} (PWM={:+.2f})'.format(rise_row['step_index'], float(rise_row['motor_command']))]
+        t63_l_str = rise_row.get('t63_left_s', '')
+        t63_r_str = rise_row.get('t63_right_s', '')
+        t90_l_str = rise_row.get('t90_left_s', '')
+        t90_r_str = rise_row.get('t90_right_s', '')
+        if t63_l_str and t63_r_str:
+            t63_l_v = float(t63_l_str)
+            t63_r_v = float(t63_r_str)
+            ax_rise.axvline(t63_l_v, color='tab:orange', linestyle=':', linewidth=1)
+            ax_rise.axvline(t63_r_v, color='tab:blue', linestyle=':', linewidth=1)
+            info_parts.append('t63 L={:.2f}s / R={:.2f}s'.format(t63_l_v, t63_r_v))
+        if t90_l_str and t90_r_str:
+            info_parts.append('t90 L={:.2f}s / R={:.2f}s'.format(float(t90_l_str), float(t90_r_str)))
+
+        ax_rise.set_title('立ち上がり過渡応答: ' + ', '.join(info_parts))
+        ax_rise.set_xlabel('ステップ開始からの経過時間 [s]')
+        ax_rise.set_ylabel('瞬時回転数 [rpm]')
+        ax_rise.grid(True)
+        ax_rise.legend(loc='best')
 
     fig.tight_layout()
     fig.savefig(output_path, dpi=150)

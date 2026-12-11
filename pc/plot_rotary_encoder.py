@@ -14,14 +14,18 @@ import csv
 import math
 from pathlib import Path
 
+import matplotlib
+
+matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+
+try:
+    from pc.plot_font import JAPANESE_FONT_CANDIDATES, configure_japanese_font
+except ImportError:
+    from plot_font import JAPANESE_FONT_CANDIDATES, configure_japanese_font
 
 
 REQUIRED_COLUMNS = ('time_s', 'rpm_left', 'rpm_right')
-
-# Japanese labels are rendered using the Windows Japanese font installed on the target PC.
-plt.rcParams['font.family'] = 'Meiryo'
-plt.rcParams['axes.unicode_minus'] = False
 
 
 def read_measurements(csv_path):
@@ -30,7 +34,7 @@ def read_measurements(csv_path):
     rpm_left = []
     rpm_right = []
 
-    with csv_path.open('r', newline='', encoding='utf-8-sig') as csv_file:
+    with Path(csv_path).open('r', newline='', encoding='utf-8-sig') as csv_file:
         reader = csv.DictReader(csv_file)
         if reader.fieldnames is None:
             raise ValueError('CSVに見出し行がありません')
@@ -65,7 +69,32 @@ def read_measurements(csv_path):
     return times, rpm_left, rpm_right
 
 
+def plot_rotary_csv(csv_path, output_path=None):
+    """ロータリーエンコーダ CSV から PNG グラフを作成して保存パスを返す。"""
+    configure_japanese_font()
+    csv_path = Path(csv_path)
+    times, rpm_left, rpm_right = read_measurements(csv_path)
+
+    if output_path is None:
+        output_path = csv_path.with_name(csv_path.stem + '_plot.png')
+    else:
+        output_path = Path(output_path)
+
+    figure, axis = plt.subplots(figsize=(10, 5))
+    axis.plot(times, rpm_right, color='tab:blue', label='右車輪')
+    axis.plot(times, rpm_left, color='tab:orange', label='左車輪')
+    axis.set_xlabel('時間 [s]')
+    axis.set_ylabel('車輪の回転数 [rpm]')
+    axis.grid(True)
+    axis.legend(title=' {}'.format(csv_path.name))
+    figure.tight_layout()
+    figure.savefig(output_path, dpi=150)
+    plt.close(figure)
+    return output_path
+
+
 def main():
+    configure_japanese_font()
     parser = argparse.ArgumentParser(
         description='ロータリーエンコーダのCSVから左右のRPMグラフをPNGで作成します'
     )
@@ -82,24 +111,10 @@ def main():
         parser.error('CSVファイルが見つかりません: {}'.format(args.csv_file))
 
     try:
-        times, rpm_left, rpm_right = read_measurements(args.csv_file)
+        output_path = plot_rotary_csv(args.csv_file, output_path=args.output)
     except (OSError, ValueError) as error:
         parser.error('CSVを読み込めません: {}'.format(error))
 
-    output_path = args.output
-    if output_path is None:
-        output_path = args.csv_file.with_name(args.csv_file.stem + '_plot.png')
-
-    figure, axis = plt.subplots(figsize=(10, 5))
-    axis.plot(times, rpm_right, color='tab:blue', label='右車輪')
-    axis.plot(times, rpm_left, color='tab:orange', label='左車輪')
-    axis.set_xlabel('時間 [s]')
-    axis.set_ylabel('車輪の回転数 [rpm]')
-    axis.grid(True)
-    axis.legend(title=' {}'.format(args.csv_file.name))
-    figure.tight_layout()
-    figure.savefig(output_path, dpi=150)
-    plt.close(figure)
     print('{} にグラフを保存しました'.format(output_path))
 
 
