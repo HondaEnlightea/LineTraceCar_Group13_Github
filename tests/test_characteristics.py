@@ -216,13 +216,13 @@ class TestMotorCharacterization(unittest.TestCase):
         clock = FakeClock(0.0)
         robot = FakeRobot()
         # 左: 160 Hz/PWM (=300 rpm at 1.0), 右: 192 Hz/PWM (=360 rpm at 1.0)
-        enc_l = FakeEncoder(17, 160.0, clock)
-        enc_r = FakeEncoder(22, 192.0, clock)
+        enc_l = FakeEncoder(22, 160.0, clock)
+        enc_r = FakeEncoder(17, 192.0, clock)
         enc_l.robot = robot
         enc_r.robot = robot
 
         def enc_factory(pin):
-            return enc_l if pin == 17 else enc_r
+            return enc_l if pin == 22 else enc_r
 
         with tempfile.TemporaryDirectory() as tmpdir:
             res = motor_char.run_motor_test(
@@ -271,8 +271,8 @@ class TestMotorCharacterization(unittest.TestCase):
     def test_keyboard_interrupt_stops_and_closes_devices(self):
         clock = FakeClock(0.0)
         robot = FakeRobot()
-        enc_l = InterruptingEncoder(17, 160.0, clock)
-        enc_r = FakeEncoder(22, 160.0, clock)
+        enc_l = InterruptingEncoder(22, 160.0, clock)
+        enc_r = FakeEncoder(17, 160.0, clock)
         enc_l.robot = robot
         enc_r.robot = robot
 
@@ -286,7 +286,7 @@ class TestMotorCharacterization(unittest.TestCase):
                 output_dir=tmpdir,
                 yes=True,
                 robot_factory=lambda: robot,
-                encoder_factory=lambda pin: enc_l if pin == 17 else enc_r,
+                encoder_factory=lambda pin: enc_l if pin == 22 else enc_r,
                 clock=clock,
                 sleep_fn=clock.advance,
             )
@@ -301,8 +301,8 @@ class TestMotorCharacterization(unittest.TestCase):
     def test_headless_start_delay_led_and_auto_poweroff(self):
         clock = FakeClock(0.0)
         robot = FakeRobot()
-        enc_l = FakeEncoder(17, 160.0, clock)
-        enc_r = FakeEncoder(22, 160.0, clock)
+        enc_l = FakeEncoder(22, 160.0, clock)
+        enc_r = FakeEncoder(17, 160.0, clock)
         enc_l.robot = robot
         enc_r.robot = robot
 
@@ -327,7 +327,7 @@ class TestMotorCharacterization(unittest.TestCase):
                 led_pin=23,
                 auto_poweroff=True,
                 robot_factory=lambda: robot,
-                encoder_factory=lambda pin: enc_l if pin == 17 else enc_r,
+                encoder_factory=lambda pin: enc_l if pin == 22 else enc_r,
                 led_factory=led_factory,
                 poweroff_fn=lambda: poweroff_calls.append('poweroff'),
                 clock=clock,
@@ -344,8 +344,8 @@ class TestMotorCharacterization(unittest.TestCase):
     def test_auto_poweroff_skipped_when_aborted(self):
         clock = FakeClock(0.0)
         robot = FakeRobot()
-        enc_l = InterruptingEncoder(17, 160.0, clock)
-        enc_r = FakeEncoder(22, 160.0, clock)
+        enc_l = InterruptingEncoder(22, 160.0, clock)
+        enc_r = FakeEncoder(17, 160.0, clock)
         enc_l.robot = robot
         enc_r.robot = robot
         poweroff_calls = []
@@ -361,7 +361,7 @@ class TestMotorCharacterization(unittest.TestCase):
                 yes=True,
                 auto_poweroff=True,
                 robot_factory=lambda: robot,
-                encoder_factory=lambda pin: enc_l if pin == 17 else enc_r,
+                encoder_factory=lambda pin: enc_l if pin == 22 else enc_r,
                 poweroff_fn=lambda: poweroff_calls.append('poweroff'),
                 clock=clock,
                 sleep_fn=clock.advance,
@@ -578,8 +578,8 @@ class TestPlotCharacteristics(unittest.TestCase):
     def test_plots_generated_for_motor_and_sensor_outputs(self):
         clock = FakeClock(0.0)
         robot = FakeRobot()
-        enc_l = FakeEncoder(17, 160.0, clock)
-        enc_r = FakeEncoder(22, 180.0, clock)
+        enc_l = FakeEncoder(22, 160.0, clock)
+        enc_r = FakeEncoder(17, 180.0, clock)
         enc_l.robot = robot
         enc_r.robot = robot
 
@@ -593,7 +593,7 @@ class TestPlotCharacteristics(unittest.TestCase):
                 output_dir=tmpdir,
                 yes=True,
                 robot_factory=lambda: robot,
-                encoder_factory=lambda pin: enc_l if pin == 17 else enc_r,
+                encoder_factory=lambda pin: enc_l if pin == 22 else enc_r,
                 clock=clock,
                 sleep_fn=clock.advance,
             )

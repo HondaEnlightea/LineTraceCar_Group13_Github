@@ -433,8 +433,8 @@ def run_motor_test(
     ain2=5,
     bin1=26,
     bin2=27,
-    enc_left_pin=17,
-    enc_right_pin=22,
+    enc_left_pin=22,
+    enc_right_pin=17,
     condition='noload',
     output_dir=None,
     yes=False,
@@ -794,8 +794,8 @@ def build_parser():
     parser.add_argument('--ain2', type=int, default=5, help='左モータ AIN2 (BCM)')
     parser.add_argument('--bin1', type=int, default=26, help='右モータ BIN1 (BCM)')
     parser.add_argument('--bin2', type=int, default=27, help='右モータ BIN2 (BCM)')
-    parser.add_argument('--enc-left', type=int, default=17, help='左エンコーダピン (BCM)')
-    parser.add_argument('--enc-right', type=int, default=22, help='右エンコーダピン (BCM)')
+    parser.add_argument('--enc-left', type=int, default=22, help='左エンコーダピン (BCM)')
+    parser.add_argument('--enc-right', type=int, default=17, help='右エンコーダピン (BCM)')
     parser.add_argument(
         '--condition',
         default='noload',
