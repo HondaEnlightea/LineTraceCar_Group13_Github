@@ -23,22 +23,30 @@
 ### 1. PiZeroW（`car13main`）へ実機用プログラムのみ転送
 ```powershell
 ssh car13main "mkdir -p ~/EicDesignLab/dev13/pi"
-scp pi\characterization\*.py car13main:~/EicDesignLab/dev13/pi/
+scp pi\characterization\*.py pi\driving\*.py car13main:~/EicDesignLab/dev13/pi/
 ```
 
-### 2. PiZeroW から計測 CSV を回収
+### 2. PiZeroW から計測 CSV / キャリブレーション JSON を回収
 ```powershell
 scp -r car13main:~/EicDesignLab/dev13/pi/logs/* .\data\logs\
 ```
 
-### 3. PC 側で特性グラフを描画
+### 3. モータ・センサ係数の統合と走行プログラムへの反映
+```powershell
+python pi\driving\calibration_profile.py --motor data\logs\motor_char_YYYYMMDD_HHMMSS_calibration.json --sensor data\logs\sensor_char_YYYYMMDD_HHMMSS_calibration.json -o vehicle_calibration.json
+scp vehicle_calibration.json car13main:~/EicDesignLab/dev13/pi/
+# PiZeroW 側で実行（例: 5 秒待機後に 20 秒間走行して自動停止）:
+# python3 ~/EicDesignLab/dev13/pi/eiclab_line_follower_advanced.py --calibration ~/EicDesignLab/dev13/pi/vehicle_calibration.json --start-delay 5 --duration 20 --no-plot
+```
+
+### 4. PC 側で特性グラフを描画
 ```powershell
 python pc\plot_characteristics.py data\logs\motor_char_YYYYMMDD_HHMMSS_summary.csv
 python pc\plot_characteristics.py data\logs\sensor_char_YYYYMMDD_HHMMSS_summary.csv
 python pc\plot_characteristics.py data\logs\sensor_sweep_YYYYMMDD_HHMMSS.csv --calibration data\logs\sensor_char_YYYYMMDD_HHMMSS_calibration.json
 ```
 
-### 4. PC 側でユニットテストを実行
+### 5. PC 側でユニットテストを実行
 ```powershell
 python -m unittest discover -s tests -v
 ```

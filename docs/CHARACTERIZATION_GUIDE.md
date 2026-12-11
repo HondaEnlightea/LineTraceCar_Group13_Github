@@ -84,7 +84,8 @@
 - [ ] **電池残量**: モータ用（単 3×2 本）およびマイコン用（単 3×3 本）の電圧が極端に落ちていないか確認する（電池が弱っていると高 PWM で回転数が頭打ち・左右差拡大が起きます）。
 - [ ] **車輪の安全確保（空転試験時）**: 車体が走り出さないよう、タイヤが浮く台の上に車体を載せる。
 - [ ] **配線ピンの確認**:
-  - 左モータ: `AIN1=BCM6`, `AIN2=BCM5` / 右モータ: `BIN1=BCM26`, `BIN2=BCM27`
+  - 左モータ（DRV8835 B側 `BOUT2=+`）: `left=(27, 26)`（`--left-fwd 27 --left-bwd 26`）
+  - 右モータ（DRV8835 A側 `AOUT2=+`）: `right=(5, 6)`（`--right-fwd 5 --right-bwd 6`）
   - エンコーダ: 左 `BCM22`, 右 `BCM17`（`CPR=32`）
   - フォトリフレクタ: 左から順に `MCP3004` の `ch0(左外)`, `ch1(左内)`, `ch2(右内)`, `ch3(右外)`
 - [ ] **路面材の準備（センサ試験時）**: 白いコース用紙と、実コースと同じ黒ライン（または広い黒領域）。
@@ -99,6 +100,9 @@
   ```bash
   # 無負荷（車輪を浮かせて）で上昇・下降スイープを実施
   python3 dev13/pi/measure_motor_characteristics.py --up-down --condition noload
+
+  # フル回転 (PWM=1.0) の立ち上がり時間 (dead_time, t63, t90) と定常差を高頻度計測する場合
+  python3 dev13/pi/measure_motor_characteristics.py --full-step --repeats 3 --condition noload
   ```
   - 実行後、「車輪が浮いていること…」の確認メッセージが出たら `Enter` を押します。
   - `PWM = 0.15, 0.20, 0.30, 0.40, 0.60, 0.80, 1.00, 0.80, ..., 0.15` の各ステップを自動で回し、**全ステップ完了後に自動でモータを停止して終了**します。
@@ -112,14 +116,16 @@
   - 計測中は LED が点灯し、全ステップ終了・CSV 同期後に LED が消灯して自動 `poweroff` します。
 
 ### 生成されるファイル（Pi 側 `dev13/pi/logs/` → 回収先 `dev13/data/logs/`）
-- `motor_char_YYYYMMDD_HHMMSS_raw.csv`（0.1 秒周期の時系列生データ）
-- `motor_char_YYYYMMDD_HHMMSS_summary.csv`（各 PWM の定常区間エッジ数ベース回転数・左右差・比・補正係数）
+- `motor_char_YYYYMMDD_HHMMSS_raw.csv`（時系列生データ）
+- `motor_char_YYYYMMDD_HHMMSS_summary.csv`（各 PWM の定常 RPM・左右差・比・スケール係数・`dead_time` / `t63` / `t90`）
+- `motor_char_YYYYMMDD_HHMMSS_calibration.json`（推奨スケール係数・不感帯・立ち上がりブースト推奨値）
 
 ### 確認ポイントと PC 側でのグラフ化
 - 画面のサマリ表で以下を確認します:
   1. **不感帯**: `0.15` や `0.20` で回転数が `0` または極端に小さいか。
-  2. **左右差（`R-L[rpm]`, `R/L`）**: 低 PWM と高 PWM で左右差が変化していないか。
-  3. **補正係数（`Scale(L, R)`）**: 速い側のタイヤに掛ける `<= 1.0` の係数目安。
+  2. **定常左右差（`R-L[rpm]`, `R/L`）**: 低 PWM と高 PWM で左右差が変化していないか。
+  3. **立ち上がり差（`t63`, `t90`）**: 静止状態からフル回転へ立ち上がる際の左右の応答速度差。
+  4. **補正係数（`Scale(L, R)`）**: 速い側のタイヤに掛ける `<= 1.0` の係数目安。
 - Windows PC へ CSV をコピー後、以下で PNG グラフを作成します:
   ```powershell
   python dev13\pc\plot_characteristics.py dev13\data\logs\motor_char_YYYYMMDD_HHMMSS_summary.csv
@@ -175,7 +181,45 @@ python dev13\pc\plot_characteristics.py dev13\data\logs\sensor_sweep_YYYYMMDD_HH
 
 ---
 
-## 6. よくあるトラブルと対処
+## 6. 試験結果の統合と走行プログラムへの反映
+
+モータとセンサの特性試験で得られた係数を 1 つの `vehicle_calibration.json` にまとめ、走行プログラム（`pi/driving/eiclab_line_follower_advanced.py`）へ反映できます。
+
+### 6-A. 係数の統合（PC または Pi どちらでも実行可）
+```powershell
+# モータ（定常・立ち上がり・不感帯）とセンサ（白黒上限・下限）を統合
+python pi\driving\calibration_profile.py `
+  --motor data\logs\motor_char_YYYYMMDD_HHMMSS_calibration.json `
+  --sensor data\logs\sensor_char_YYYYMMDD_HHMMSS_calibration.json `
+  --sensor-bounds mean `
+  -o vehicle_calibration.json
+```
+- `--sensor-bounds minmax` を指定すると、平均値の代わりに `white_max` / `black_min` を上下限として使います。
+- 従来の `*_summary.csv` のみがある場合でも `--motor ..._summary.csv --sensor ..._summary.csv` で読み込めます。
+
+### 6-B. PiZeroW へ転送して走行プログラムへ反映
+```powershell
+# 走行スクリプト群と統合キャリブレーション JSON を PiZeroW へ転送
+scp pi\driving\*.py vehicle_calibration.json car13main:~/EicDesignLab/dev13/pi/
+```
+PiZeroW 側で統合 JSON を読み込んで走行します（既定は黒重心 PID `kp=0.16, kd=0.012, base=0.58, min=0.33`＋カーブ減速＋バック旋回復帰＋持ち上げ安全停止、速度フィードバックは無効です。ヘッドレス環境で終了後の Matplotlib 自動作図を省く場合は `--no-plot` を付けます）：
+```bash
+cd ~/EicDesignLab/dev13/pi
+# 既定 PID 制御で連続走行（Ctrl+C または持ち上げで安全停止）
+python3 eiclab_line_follower_advanced.py --calibration vehicle_calibration.json --start-delay 5 --no-plot
+
+# ゲイン・速度の微調整例（--kp / --kd / --base-speed / --min-speed / --speed-fb / --no-lift-stop）
+python3 eiclab_line_follower_advanced.py --calibration vehicle_calibration.json --kp 0.18 --kd 0.015 --base-speed 0.55 --speed-fb --start-delay 5 --no-plot
+
+# 指定秒数（20 秒）だけ走行して自動停止する場合
+python3 eiclab_line_follower_advanced.py --calibration vehicle_calibration.json --start-delay 5 --duration 20 --no-plot
+```
+- 統合ファイルを作らずに `--motor-calibration ... --sensor-calibration ...` を直接渡すこともできます。
+- 旧線形行列制御と比較する場合は `--control matrix` を指定します。
+
+---
+
+## 7. よくあるトラブルと対処
 
 | 症状 | 考えられる原因 | 確認・対処 |
 |---|---|---|
