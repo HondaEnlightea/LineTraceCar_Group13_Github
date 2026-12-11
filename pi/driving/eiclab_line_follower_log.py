@@ -46,9 +46,10 @@ class RunLogger:
         'motor_right',
     ]
 
-    def __init__(self, log_dir=None):
+    def __init__(self, log_dir=None, extra_columns=()):
         self._log_dir = Path(log_dir) if log_dir is not None else Path(__file__).resolve().parent / 'run_logs'
         self._log_dir.mkdir(parents=True, exist_ok=True)
+        self._extra_columns = tuple(extra_columns)
         stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
 
         self.csv_path, self.log_path, self._csv_file, log_file = self._create_files(stamp)
@@ -65,7 +66,7 @@ class RunLogger:
         self.log.addHandler(self._console_handler)
 
         self._writer = csv.writer(self._csv_file)
-        self._writer.writerow(self.HEADER)
+        self._writer.writerow(self.HEADER + list(self._extra_columns))
         self._csv_file.flush()
         self._queue = Queue()
         self._thread = None
@@ -111,8 +112,8 @@ class RunLogger:
         self._thread.start()
         self.log.info('Sensor initialization complete; recording started')
 
-    def record(self, sensors, motor_left, motor_right):
-        """1回分のセンサー値とモーター指令値を記録キューに追加する。"""
+    def record(self, sensors, motor_left, motor_right, extra=()):
+        """1回分のセンサー値とモーター指令値（および任意の追加列）を記録キューに追加する。"""
         if self._error is not None:
             raise RuntimeError('CSV logging failed') from self._error
         if self._thread is None or self._closed:
@@ -121,11 +122,16 @@ class RunLogger:
             raise RuntimeError('RunLogger has no recording start time')
         if len(sensors) != 4:
             raise ValueError('Exactly four sensor values are required')
+        if len(extra) != len(self._extra_columns):
+            raise ValueError(
+                'Expected {} extra values, got {}'.format(len(self._extra_columns), len(extra))
+            )
         row = [
             '{:.6f}'.format(monotonic() - self._start_time),
             *sensors,
             motor_left,
             motor_right,
+            *extra,
         ]
         self._queue.put_nowait(row)
 
